@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live YouTube trends</title>
+<style>
+:root{color-scheme:dark;--bg:#04080f;--panel:#0a1220;--line:#1c2f4d;--ink:#dce9ff;--mute:#8097bd;--live:#35e59b;--warn:#ffb224;--bar:#3987e5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,sans-serif;padding:14px 16px 40px}
+header,main,footer{max-width:1200px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:10px}
+h1{margin:0;font:600 18px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}
+#status{display:flex;gap:8px;align-items:center;color:var(--live);font:500 12px ui-monospace,monospace}
+#status::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+#status.old{color:var(--warn)}
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:14px;align-items:start}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;min-width:0}
+h2{margin:0 0 2px;font:600 12px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}
+p.sub{margin:0 0 6px;color:var(--mute);font-size:12px}
+ol{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0;min-width:0}
+.n{color:var(--mute);width:22px;flex:none;text-align:right;font-variant-numeric:tabular-nums}
+img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:3px;flex:none}
+.t{min-width:0;flex:1;overflow-wrap:anywhere}.t small{display:block;color:var(--mute)}
+a{color:var(--ink);text-decoration:none}a:hover{text-decoration:underline}
+.v{text-align:right;flex:none;font-variant-numeric:tabular-nums}.v small{display:block;color:var(--live)}
+.side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.niche{display:block}.niche .row{display:flex;justify-content:space-between;gap:8px}.niche .row span:last-child{color:var(--mute);font-variant-numeric:tabular-nums}
+.track{display:block;height:8px;margin-top:3px}.fill{display:block;height:100%;background:var(--bar);border-radius:0 4px 4px 0}
+footer{margin-top:16px;color:var(--mute);font-size:12px}footer a{color:var(--mute);text-decoration:underline}
+@media(max-width:520px){img{display:none}}
+</style></head><body>
+<header><h1>Live YouTube trends</h1><span id="status" role="status">Loading…</span></header>
+<main>
+<section><h2>Most watched</h2><p class="sub">Videos posted in the last 24 hours that this page has found, most views first.</p><ol id="videos"></ol></section>
+<div class="side">
+<section><h2>Niches</h2><p class="sub">Total views of those videos, by YouTube category.</p><ol id="niches"></ol></section>
+<section><h2>Trending searches</h2><p class="sub">From Google Search, not only YouTube.</p><ol id="searches"></ol></section>
+</div>
+</main>
+<footer>Video data from YouTube API Services. <a href="https://www.youtube.com/t/terms">YouTube Terms</a> · <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. This page collects nothing about visitors.</footer>
+<script>
+const $=id=>document.getElementById(id);
+const short=new Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1});
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function link(text,url){if(!/^https?:\/\//.test(url))return el("span",null,text);const a=el("a",null,text);a.href=url;a.target="_blank";a.rel="noopener";return a}
+function ago(iso){const m=Math.max(0,Math.floor((Date.now()-Date.parse(iso))/60000));return m<1?"just now":m<60?m+" min ago":Math.floor(m/60)+" hr ago"}
+let data=null;
+function status(){
+  if(!data)return;const old=Date.now()-Date.parse(data.updated_at)>20*60000,s=$("status");
+  s.className=old||data.errors.length?"old":"";
+  s.textContent="Updated "+ago(data.updated_at)+(old?" (running late)":"")+(data.errors.length?" · some parts could not refresh":"")+" · "+data.region;
+}
+function fill(id,items,empty){const list=$(id);list.textContent="";if(!items.length)list.append(el("li",null,empty));else list.append(...items)}
+function render(){
+  fill("videos",data.videos.slice(0,30).map((v,i)=>{
+    const li=el("li"),img=el("img"),t=el("div","t"),n=el("div","v");
+    img.src="https://i.ytimg.com/vi/"+encodeURIComponent(v.id)+"/mqdefault.jpg";img.alt="";img.loading="lazy";
+    t.append(link(v.title,"https://www.youtube.com/watch?v="+encodeURIComponent(v.id)),el("small",null,[v.channel,v.niche,v.seconds&&v.seconds<=180?"3 min or less":"",ago(v.published)].filter(Boolean).join(" · ")));
+    n.append(el("b",null,short.format(v.views)));if(v.per_hour!=null)n.append(el("small",null,"+"+short.format(v.per_hour)+"/hr"));
+    li.append(el("span","n",i+1),img,t,n);return li;
+  }),"No videos yet.");
+  const top=Math.max(1,...data.niches.map(x=>x.views));
+  fill("niches",data.niches.slice(0,10).map(x=>{
+    const li=el("li"),box=el("div","t niche"),row=el("div","row"),tr=el("span","track"),f=el("span","fill");
+    row.append(el("span",null,x.niche),el("span",null,short.format(x.views)+" · "+x.videos+(x.videos===1?" video":" videos")));
+    f.style.width=Math.max(1,x.views/top*100)+"%";tr.append(f);box.append(row,tr);li.append(box);return li;
+  }),"No niches yet.");
+  fill("searches",data.searches.map((q,i)=>{
+    const li=el("li"),t=el("div","t");t.append(el("b",null,q.term));
+    if(q.news){const s=el("small");s.append(link(q.news,q.url));t.append(s)}
+    li.append(el("span","n",i+1),t,el("div","v",q.traffic));return li;
+  }),"No searches yet.");
+}
+async function load(){
+  try{const r=await fetch("data.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)throw 0;data=await r.json();render();status()}
+  catch(e){if(!data)$("status").textContent="No data yet. The first update has not finished."}
+}
+load();setInterval(load,60000);setInterval(status,15000);
+</script></body></html>
